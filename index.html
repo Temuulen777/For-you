@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Чамд нэг тасалбар ирлээ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Rubik:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{--sky:#bcd9f2;--paper:#fff;--ink:#17264d;--soft:#53628a;--red:#d93a20;--line:#c9d5e6}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;min-height:100dvh;background:var(--sky);color:var(--ink);font:17px/1.5 "Golos Text",system-ui,sans-serif;display:grid;place-items:center;padding:24px 16px}
+main{width:100%;max-width:430px}
+.ticket{overflow:hidden;background:var(--paper);border-radius:20px;filter:drop-shadow(0 10px 18px #17264d2e)}
+.body{padding:30px 24px 28px;min-height:400px;display:flex;flex-direction:column}
+h1{font:800 30px/1.2 Rubik,system-ui,sans-serif;text-wrap:balance;margin-bottom:14px}
+h1:focus{outline:none}
+p{color:var(--soft);margin-bottom:12px}
+.opts{display:grid;gap:10px;margin-top:auto;padding-top:20px}
+.two{grid-template-columns:1fr 1fr}
+button{font:500 17px/1.3 "Golos Text",system-ui,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px 16px;min-height:52px;cursor:pointer;text-align:left;transition:border-color .15s,transform .1s}
+button:hover{border-color:var(--ink)}
+button:active{transform:scale(.98)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+button:disabled{cursor:default}
+button:disabled:not([aria-pressed=true]){opacity:.45}
+.main{background:var(--red);border-color:var(--red);color:#fff;text-align:center;font-weight:600}
+.main:hover{border-color:var(--ink)}
+.quiet{border-color:transparent;background:none;color:var(--soft);text-align:center}
+.reply{white-space:pre-line;margin:16px 0 0;color:var(--ink);font-weight:500}
+.stub{border-top:3px dashed var(--sky);position:relative;padding:18px 24px 22px}
+.stub:before,.stub:after{content:"";position:absolute;top:-13px;width:24px;height:24px;border-radius:50%;background:var(--sky)}
+.stub:before{left:-12px}.stub:after{right:-12px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
+dt{font-size:14px;color:var(--soft)}
+dd{font-weight:600;min-height:1.5em;overflow-wrap:anywhere}
+dd.new{animation:stamp .35s ease-out}
+@keyframes stamp{from{transform:scale(1.5) rotate(-5deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="ticket">
+  <section class="body" id="screen"></section>
+  <aside class="stub" aria-label="Тасалбар"><dl>
+    <div><dt>Хэнд</dt><dd id="t-to"></dd></div>
+    <div><dt>Хэнээс</dt><dd id="t-from"></dd></div>
+    <div><dt>Юу хийх</dt><dd id="t-plan">?</dd></div>
+    <div><dt>Хэзээ</dt><dd id="t-when">?</dd></div>
+  </dl></aside>
+</main>
+<script>
+// ====== ЭНД Л ӨӨРЧИЛНӨ ======
+const CONFIG = {
+  to: "Чамд",            // түүний нэр
+  from: "Надаас",        // чиний нэр
+  instagram: "",         // чиний Instagram username (@-гүй). Хоосон байж болно
+  // mine = чиний жинхэнэ хариулт (0 = эхнийх, 1 = хоёр дахь)
+  questions: [
+    { q: "Кофе юу, цай юу?",              a: ["Кофе", "Цай"],                      mine: 0 },
+    { q: "Амралтын өдрийн өглөө?",        a: ["Эрт босно", "Үд хүртэл унтана"],    mine: 1 },
+    { q: "Чөлөөт орой юу хийх дуртай вэ?", a: ["Гэртээ кино үзнэ", "Гадуур гарна"], mine: 0 },
+    { q: "Чат бичихдээ чи аль нь вэ?",    a: ["Шууд хариулна", "Уншчихаад мартчихна"], mine: 1 }
+  ],
+  plans: ["Кофе ууж ярилцах", "Хоолонд орох", "Кино үзэх", "Зүгээр алхах"],
+  times: ["Өдөр", "Орой"]
+};
+// =============================
+
+const $ = id => document.getElementById(id), screen_ = $("screen");
+const answers = []; let plan = "", day = "", time = "";
+$("t-to").textContent = CONFIG.to; $("t-from").textContent = CONFIG.from;
+
+function el(tag, text, cls){ const e = document.createElement(tag); if(text) e.textContent = text; if(cls) e.className = cls; return e; }
+function btn(text, fn, cls){ const b = el("button", text, cls); b.type = "button"; b.onclick = () => fn(b); return b; }
+function show(title, paras = [], ...rest){
+  const h = el("h1", title); h.tabIndex = -1;
+  screen_.replaceChildren(h, ...paras.map(t => el("p", t)), ...rest); h.focus();
+}
+function group(items, cls = ""){ const d = el("div", "", "opts " + cls); d.append(...items); return d; }
+function stamp(id, text){ const e = $(id); e.textContent = text; e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); }
+
+function intro(){
+  show("Чат дээр би жаахан эвгүй байна аа",
+    ["Тэгээд чамтай арай өөрөөр танилцах гээд үүнийг хийчихлээ.", `${CONFIG.questions.length} жижиг асуулт байгаа. Би ч бас хариулсан.`],
+    group([btn("За, үзье", () => question(0), "main")]));
+}
+function question(i){
+  const item = CONFIG.questions[i]; if(!item) return ask();
+  const reply = el("p", "", "reply"); reply.setAttribute("role", "status");
+  const buttons = item.a.map((text, n) => btn(text, b => {
+    answers[i] = text; b.setAttribute("aria-pressed", "true"); buttons.forEach(x => x.disabled = true);
+    reply.textContent = n === item.mine ? "Би ч бас!" : `Би бол: ${item.a[item.mine]}. Ярих сэдэвтэй боллоо.`;
+    const next = btn("Цааш", () => question(i + 1), "main"); box.append(next); next.focus();
+  }));
+  const box = group(buttons);
+  show(item.q, [`${i + 1} / ${CONFIG.questions.length}`], reply, box);
+}
+function ask(){
+  show("Үлдсэнийг нь уулзаад ярих уу?",
+    ["Чамайг илүү сайн таньж мэдмээр байна. Хамт гарах уу?"],
+    group([btn("Тэгье", choosePlan, "main"), btn("Эхлээд жаахан чатлая", () => finish("chat")), btn("Үгүй ээ, баярлалаа", () => finish("no"), "quiet")]));
+}
+function choosePlan(){
+  show("Юу хийх вэ?", ["Чи сонго."],
+    group([...CONFIG.plans, "Чи шийдээрэй"].map(p => btn(p, () => { plan = p === "Чи шийдээрэй" ? "Гэнэтийн бэлэг" : p; stamp("t-plan", plan); chooseWhen(); }))));
+}
+function chooseWhen(){
+  const names = ["Ням","Даваа","Мягмар","Лхагва","Пүрэв","Баасан","Бямба"];
+  const days = [1,2,3,4,5,6,7].map(n => { const d = new Date(); d.setDate(d.getDate() + n); return `${names[d.getDay()]}, ${d.getMonth()+1}/${d.getDate()}`; });
+  day = time = "";
+  const go = btn("Болсон", () => finish("yes"), "main"); go.disabled = true;
+  const pick = (list, set) => { const bs = list.map(t => btn(t, b => {
+    set(t); bs.forEach(x => x.setAttribute("aria-pressed", x === b)); 
+    stamp("t-when", [day, time].filter(Boolean).join(", ")); go.disabled = !(day && time); })); bs.forEach(x => x.setAttribute("aria-pressed", "false")); return bs; };
+  show("Хэзээ завтай вэ?", [], group(pick([...days, "Дараа тохиръё"], t => day = t), "two"), group(pick(CONFIG.times, t => time = t), "two"), group([go]));
+}
+function message(kind){
+  const qa = CONFIG.questions.map((q, i) => `${q.q} ${answers[i]}`).join("\n");
+  const head = { yes: `Тэгье! ${plan}: ${day}, ${time.toLowerCase()}.`, chat: "Эхлээд жаахан чатлая.", no: "Баярлалаа, гэхдээ үгүй ээ." }[kind];
+  return kind === "no" ? head : `${head}\n\n${qa}`;
+}
+function finish(kind){
+  const copy = {
+    yes: ["Тасалбар бэлэн боллоо", "Хариугаа над руу явуулчихаарай. Тэгэхгүй бол би мэдэхгүй шүү."],
+    chat: ["Тэгье, яарах юм алга", "Хариултуудаа над руу явуулчих, тэндээс нь яриагаа эхэлье."],
+    no: ["Ойлголоо, зүгээр ээ", "Үнэнээр хэлсэнд баярлалаа. Энд хүртэл үзсэн чинь ч гоё байна."]
+  }[kind];
+  const status = el("p", "", "reply"); status.setAttribute("role", "status");
+  const send = btn(CONFIG.instagram ? "Хуулаад Instagram нээх" : "Хариугаа явуулах", async () => {
+    const text = message(kind);
+    if(!CONFIG.instagram && navigator.share){
+      try { await navigator.share({ text }); return; } catch(e){ if(e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); status.textContent = "Хуулагдлаа. Чат дээрээ paste хийгээрэй."; }
+    catch { status.textContent = text; return; }
+    if(CONFIG.instagram) location.href = "https://ig.me/m/" + encodeURIComponent(CONFIG.instagram);
+  }, kind === "no" ? "" : "main");
+  show(copy[0], [copy[1]], status, group([send, btn(kind === "yes" ? "Өдрөө солих" : "Буцах", kind === "yes" ? chooseWhen : ask, "quiet")]));
+}
+intro();
+</script>
+</body>
+</html>
